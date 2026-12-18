@@ -4,8 +4,7 @@ Every account becomes Account(platform, username, href, followed_at). Nothing lo
 the lists come only from the files the user downloaded from the app ("Download your information").
 
 Instagram  connections/followers_and_following/followers_1.json (2, 3...), following.json, plus
-           pending_follow_requests.json, recently_unfollowed_profiles.json, close_friends.json,
-           blocked_profiles.json, restricted_profiles.json, removed_suggestions.json. JSON or HTML exports,
+           pending_follow_requests.json and recently_unfollowed_profiles.json. JSON or HTML exports,
            old (username in "value"), new (username in "title") and label_values layouts.
 Threads    your_instagram_activity/threads/followers.json, following.json (same entries, wrapped).
 TikTok     user_data_tiktok.json (Activity > Follower / Following lists) or Follower.txt / Following.txt.
@@ -33,13 +32,7 @@ IG_KINDS = [
     (re.compile(r"(?:^|/)followers(?:_\d+)?\.(json|html?)$", re.I), "followers"),
     (re.compile(r"(?:^|/)following\.(json|html?)$", re.I), "following"),
     (re.compile(r"(?:^|/)pending_follow_requests\.(json|html?)$", re.I), "pending"),
-    (re.compile(r"(?:^|/)(?:recent|permanent)_follow_requests\.(json|html?)$", re.I), "recent_requests"),
     (re.compile(r"(?:^|/)(?:recently_)?unfollowed_(?:profiles|users)\.(json|html?)$|(?:^|/)recently_unfollowed\.(json|html?)$", re.I), "unfollowed"),
-    (re.compile(r"(?:^|/)close_friends\.(json|html?)$", re.I), "close_friends"),
-    (re.compile(r"(?:^|/)blocked_(?:profiles|accounts|users)\.(json|html?)$", re.I), "blocked"),
-    (re.compile(r"(?:^|/)restricted_(?:profiles|accounts|users)\.(json|html?)$", re.I), "restricted"),
-    (re.compile(r"(?:^|/)(?:removed|dismissed)_suggestions\.(json|html?)$", re.I), "dismissed"),
-    (re.compile(r"(?:^|/)follow_requests_you've_received\.(json|html?)$|(?:^|/)follow_requests_received\.(json|html?)$", re.I), "requests_received"),
 ]
 TIKTOK_JSON_RE = re.compile(r"(?:^|/)user_data(?:_tiktok)?\.json$", re.I)
 TIKTOK_TXT = [(re.compile(r"(?:^|/)(?:follower|followers|fans)(?:[ _]?list)?\.txt$", re.I), "followers"),
@@ -75,10 +68,12 @@ class Export:
         self.files = []
         self.fmt = set()
         self.unreadable = 0
-        self.exported_at = None
+        self.exported_at = None  # when the export was made: HTML <time>, else the zip's file times
+        self.dated_by = ""  # "page" or "zip"
         self.newest_entry = None  # newest follow date in the lists (to spot swapped exports)
         self.warnings = []
         self.parts = set()  # followers_N numbers seen
+        self.zip_time = None
 
     def add(self, kind, accounts):
         d = self.lists.setdefault(kind, {})
@@ -297,6 +292,13 @@ _COPY_RE = re.compile(r"(?:\s*\(\d+\)|\s+copy(?:\s+\d+)?|-\d+)(?=\.(?:json|html?
 class _Collector:
     def __init__(self):
         self.exports = {}
+        self.multi = []  # warnings about folders holding several exports
+        self.when = None  # file time of the zip entry being read
+
+    def _took(self, e, name):
+        e.files.append(name)
+        if self.when and (e.zip_time is None or self.when > e.zip_time):
+            e.zip_time = self.when
 
     def exp(self, platform):
         return self.exports.setdefault(platform, Export(platform))
@@ -316,7 +318,7 @@ class _Collector:
                     e = self.exp("x")
                     e.unreadable += bad
                     e.add(kind, accs)
-                    e.files.append(name)
+                    self._took(e, name)
                     e.fmt.add("js")
                 return
         # TikTok
@@ -330,14 +332,14 @@ class _Collector:
             e.unreadable += bad
             for kind, accs in got.items():
                 e.add(kind, accs)
-            e.files.append(name)
+            self._took(e, name)
             e.fmt.add("json")
             return
         for rx, kind in TIKTOK_TXT:
             if rx.search(low) and "followers_and_following" not in low:
                 e = self.exp("tiktok")
                 e.add(kind, _tiktok_txt(read().decode("utf-8-sig", "replace")))
-                e.files.append(name)
+                self._took(e, name)
                 e.fmt.add("txt")
                 return
         # Instagram / Threads
@@ -359,6 +361,7 @@ class _Collector:
                     m = re.search(r'<time datetime="(\d{4}-\d{2}-\d{2}T[\d:]+Z)"', text)
                     if m:
                         e.exported_at = e.exported_at or _ts(m.group(1).replace("T", " ").rstrip("Z"))
+                        e.dated_by = "page"
                 else:
                     try:
                         data = json.loads(text)
@@ -379,7 +382,7 @@ class _Collector:
                             e.unreadable += 1
                     e.fmt.add("json")
                 e.add(kind, accs)
-                e.files.append(name)
+                self._took(e, name)
                 if kind in ("followers", "following"):
                     for acc in accs:
                         if acc.followed_at and (e.newest_entry is None or acc.followed_at > e.newest_entry):
@@ -420,13 +423,22 @@ def load(paths):
         if not os.path.exists(p):
             raise ExportError(f"File not found: {p}")
         if os.path.isdir(p):
+            zips_with_lists = []
             for root, _d, files in os.walk(p):
                 for f in sorted(files):
                     fp = os.path.join(root, f)
                     if f.lower().endswith(".zip") and zipfile.is_zipfile(fp):
+                        before = sum(len(x.files) for x in col.exports.values())
                         _zip(fp, col)
+                        if sum(len(x.files) for x in col.exports.values()) > before:
+                            zips_with_lists.append(f)
                     elif os.path.getsize(fp) <= MAX_FILE:
                         col.feed(os.path.relpath(fp, p), lambda fp=fp: open(fp, "rb").read())
+            if len(zips_with_lists) > 1:
+                col.multi.append(f"The folder {os.path.basename(os.path.normpath(p))} holds {len(zips_with_lists)} "
+                                 f"exports ({', '.join(zips_with_lists[:4])}); their lists were merged, so anyone who "
+                                 "unfollowed between them still counts as a follower. Pass one zip, or compare two "
+                                 "with compare.py OLD NEW.")
         elif zipfile.is_zipfile(p):
             _zip(p, col)
         elif p.lower().endswith(".zip"):
@@ -447,6 +459,7 @@ def load(paths):
             col.feed(name, lambda p=p: open(p, "rb").read())
     for e in col.exports.values():
         _finish(e)
+        e.warnings = col.multi + e.warnings
     found = {k: v for k, v in col.exports.items() if "followers" in v.lists or "following" in v.lists}
     empty = [k for k, v in found.items() if not v.get("followers") and not v.get("following")]
     if found and len(empty) == len(found):
@@ -474,13 +487,19 @@ def _zip(path, col):
                 n = info.filename
                 if n.lower().endswith(".zip"):
                     continue
+                y = info.date_time[0]
+                # zip file times are local and only accurate to a few hours; enough to order two exports
+                col.when = dt.datetime(*info.date_time, tzinfo=dt.timezone.utc) if 2010 <= y <= 2100 else None
                 col.feed(n, lambda info=info, z=z: z.read(info))
+            col.when = None
     except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError, NotImplementedError) as e:
         raise ExportError(f"{os.path.basename(path)} is damaged or incomplete ({str(e)[:60]}). Download the export "
                           "again and pass the new zip.")
 
 
 def _finish(e):
+    if not e.exported_at and e.zip_time:
+        e.exported_at, e.dated_by = e.zip_time, "zip"
     if e.unreadable:
         e.warnings.append(f"{e.unreadable:,} list entr{'y' if e.unreadable == 1 else 'ies'} had no readable username "
                           f"(usually deleted or deactivated accounts) and {'was' if e.unreadable == 1 else 'were'} left out.")

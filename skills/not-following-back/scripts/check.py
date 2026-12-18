@@ -42,27 +42,37 @@ def read_ignore(path):
     if not path:
         return set()
     out = set()
-    with open(path, encoding="utf-8-sig") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            m = re.search(r"(?:instagram\.com|threads\.(?:net|com)|tiktok\.com)/(?:_u/)?@?([A-Za-z0-9._]+)", line)
-            out.add((m.group(1) if m else line.split(",")[0].lstrip("@")).lower())
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            lines = f.read().splitlines()
+    except (OSError, UnicodeDecodeError) as e:
+        raise ExportError(f"Can't read the --ignore file {path} ({getattr(e, 'strerror', None) or e}).")
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        x = re.search(r"(?:x|twitter)\.com/i/user/(\d+)", line)
+        if x:  # X rows are keyed by account ID
+            out.add(x.group(1))
+            continue
+        m = re.search(r"(?:instagram\.com|threads\.(?:net|com)|tiktok\.com)/(?:_u/)?@?([A-Za-z0-9._]+)", line)
+        u = (m.group(1) if m else line.split(",")[0].lstrip("@")).lower()
+        out.add(u[3:] if u.startswith("id:") else u)
     return out
 
 
 def analyze(exp, ignore=(), sort="oldest"):
     fol, ing = exp.get("followers"), exp.get("following")
     ign = {i.lower() for i in ignore}
-    nfb = [a for k, a in ing.items() if k not in fol and a.username.lower() not in ign]
-    fans = [a for k, a in fol.items() if k not in ing and a.username.lower() not in ign]
+    skip = lambda a: a.username.lower() in ign or a.key in ign  # noqa: E731
+    nfb = [a for k, a in ing.items() if k not in fol and not skip(a)]
+    fans = [a for k, a in fol.items() if k not in ing and not skip(a)]
     mut = [a for k, a in ing.items() if k in fol]
     pend = [a for k, a in exp.get("pending").items() if k not in ing]
     # someone you unfollowed and then followed again is not "unfollowed" any more
     unf = [a for k, a in exp.get("unfollowed").items() if k not in ing]
-    ignored = sum(1 for k, a in ing.items() if k not in fol and a.username.lower() in ign) + \
-        sum(1 for k, a in fol.items() if k not in ing and a.username.lower() in ign)
+    ignored = sum(1 for k, a in ing.items() if k not in fol and skip(a)) + \
+        sum(1 for k, a in fol.items() if k not in ing and skip(a))
     return {"not-following-back": _sort(nfb, sort), "fans": _sort(fans, sort), "mutuals": _sort(mut, "name"),
             "pending": _sort(pend, sort), "unfollowed": _sort(unf, "newest"), "_ignored": ignored}
 
@@ -79,7 +89,7 @@ def build(a):
     for plat, exp in exports.items():
         res = analyze(exp, ignore, a.sort)
         results.append((plat, exp, res))
-    only = a.only.split(",") if a.only else list(LISTS)
+    only = [o.strip() for o in a.only.split(",") if o.strip()] if a.only else list(LISTS)
     for o in only:
         if o not in LISTS:
             raise ExportError(f"--only takes {', '.join(LISTS)}")
@@ -190,6 +200,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         results, only, written = build(a)
+    except OSError as e:
+        print(f"Error: can't write the output ({e.strerror or e}).", file=sys.stderr)
+        return 1
     except ExportError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1

@@ -1,4 +1,5 @@
 import json
+import shutil
 import os
 import subprocess
 import sys
@@ -169,10 +170,6 @@ class TestSkillMd(unittest.TestCase):
             self.assertEqual(run(s, "--help")[0], 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def _ig_entry(u, ts=1700000000):
     return {"string_list_data": [{"href": f"https://www.instagram.com/{u}", "value": u, "timestamp": ts}]}
 
@@ -257,14 +254,95 @@ class TestRealInputFixes(unittest.TestCase):
         self.assertIsNone(r["you_unfollowed"])
         self.assertEqual([x["username"] for x in r["lost"]], ["a"])
 
-    def test_compare_detects_swapped_json_exports(self):
+    def test_compare_no_swap_on_follow_dates_alone(self):
+        # ponytail must-fix: the newest follower unfollowed, so the newer export's newest follow date is OLDER.
+        # Swapping on that would list them as a new follower instead of someone who stopped following.
         d = tempfile.mkdtemp()
-        old = _write(d, "old/followers_1.json", [_ig_entry("a", 1600000000)])
-        new = _write(d, "new/followers_1.json", [_ig_entry("a", 1600000000), _ig_entry("b", 1700000000)])
-        code, out, err = run("compare.py", new, old, "--json")
+        old = _write(d, "old/followers_1.json", [_ig_entry("a", 1600000000), _ig_entry("spam", 1700000000)])
+        new = _write(d, "new/followers_1.json", [_ig_entry("a", 1600000000)])
+        code, out, err = run("compare.py", old, new, "--json")
+        self.assertEqual(code, 0, err)
         r = json.loads(out)["platforms"][0]
+        self.assertFalse(r["swapped"])
+        self.assertEqual([x["username"] for x in r["lost"]], ["spam"])
+        self.assertEqual(r["gained"], [])
+        self.assertTrue(any("newer follow date" in w for w in r["warnings"]))
+
+    def test_compare_swaps_on_zip_file_times(self):
+        d = tempfile.mkdtemp()
+
+        def z(name, users, when):
+            p = os.path.join(d, name)
+            with zipfile.ZipFile(p, "w") as zf:
+                zf.writestr(zipfile.ZipInfo("connections/followers_and_following/followers_1.json", when),
+                            json.dumps([_ig_entry(u) for u in users]))
+            return p
+        old = z("jan.zip", ["a", "gone"], (2026, 1, 5, 10, 0, 0))
+        new = z("jun.zip", ["a", "b"], (2026, 6, 5, 10, 0, 0))
+        r = json.loads(run("compare.py", new, old, "--json")[1])["platforms"][0]
         self.assertTrue(r["swapped"])
+        self.assertEqual([x["username"] for x in r["lost"]], ["gone"])
         self.assertEqual([x["username"] for x in r["gained"]], ["b"])
+        r = json.loads(run("compare.py", old, new, "--json")[1])["platforms"][0]
+        self.assertFalse(r["swapped"])
+
+    def test_compare_skips_platform_with_no_followers(self):
+        d = tempfile.mkdtemp()
+        for side, users in (("old", ["a", "b"]), ("new", ["a"])):
+            base = os.path.join(d, side, "connections", "followers_and_following")
+            _write(base, "followers_1.json", [_ig_entry(u) for u in users])
+            _write(base, "following.json", {"relationships_following": [_ig_entry("a")]})
+            th = os.path.join(d, side, "your_instagram_activity", "threads")
+            _write(th, "followers.json", {"text_post_app_text_post_app_followers": []})
+            _write(th, "following.json", {"text_post_app_text_post_app_following": [_ig_entry("t")]})
+        code, out, err = run("compare.py", os.path.join(d, "old"), os.path.join(d, "new"), "--json")
+        self.assertEqual(code, 0, err)
+        r = json.loads(out)
+        self.assertEqual([p["platform"] for p in r["platforms"]], ["Instagram"])
+        self.assertTrue(r["skipped"])
+        self.assertEqual(run("compare.py", os.path.join(d, "old"), os.path.join(d, "new"), "--platform", "threads")[0], 1)
+
+    def test_compare_output_folder_created_and_still_follow_flag(self):
+        d = tempfile.mkdtemp()
+        out = os.path.join(d, "new-dir", "changes.csv")
+        code, _, err = run("compare.py", fx("instagram-old.zip"), fx("instagram-new.zip"), "-o", out)
+        self.assertEqual(code, 0, err)
+        with open(out, encoding="utf-8-sig") as f:
+            head = f.readline()
+        self.assertIn("You still follow them", head)
+
+    def test_ignore_x_ids_and_missing_file(self):
+        d = tempfile.mkdtemp()
+        _write(d, "data/follower.js", 'window.YTD.follower.part0 = [{"follower": {"accountId": "111"}}]')
+        _write(d, "data/following.js", 'window.YTD.following.part0 = [{"following": {"accountId": "222"}}, '
+                                        '{"following": {"accountId": "333"}}]')
+        ign = os.path.join(d, "keep.txt")
+        with open(ign, "w") as f:
+            f.write("https://x.com/i/user/222\n333\n")
+        res = check.analyze(fbkit.load([d])["x"], check.read_ignore(ign))
+        self.assertEqual(res["not-following-back"], [])
+        self.assertEqual(res["_ignored"], 2)
+        code, _, err = run("check.py", d, "--ignore", os.path.join(d, "nope.txt"))
+        self.assertEqual(code, 1)
+        self.assertIn("--ignore", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_only_with_spaces(self):
+        self.assertEqual(run("check.py", fx("instagram-old.zip"), "--only", "fans, mutuals")[0], 0)
+
+    def test_folder_with_two_exports_warns(self):
+        d = tempfile.mkdtemp()
+        shutil.copy(fx("instagram-old.zip"), d)
+        shutil.copy(fx("instagram-new.zip"), d)
+        exp = fbkit.load([d])["instagram"]
+        self.assertTrue(any("holds 2 exports" in w for w in exp.warnings))
+
+    def test_xlsx_sheet_name_with_apostrophe(self):
+        d = tempfile.mkdtemp()
+        out = os.path.join(d, "l.xlsx")
+        self.assertEqual(run("check.py", fx("instagram-old.zip"), "-o", out)[0], 0)
+        wb = zipfile.ZipFile(out).read("xl/workbook.xml").decode()
+        self.assertIn("'Don''t follow you back'!", wb)
 
     def test_empty_lists_and_null_tiktok(self):
         d = tempfile.mkdtemp()
@@ -306,3 +384,7 @@ class TestLostFileNames(unittest.TestCase):
         b = _write(d, "file-def456.json", {"relationships_following": [_ig_entry("a"), _ig_entry("c")]})
         exp = fbkit.load([a, b])["instagram"]
         self.assertEqual([x.username for x in check.analyze(exp)["not-following-back"]], ["c"])
+
+
+if __name__ == "__main__":
+    unittest.main()
