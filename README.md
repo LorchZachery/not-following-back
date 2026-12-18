@@ -1,6 +1,6 @@
 # Not Following Back: See Who Doesn't Follow You Back on Instagram, Threads, TikTok and X (No Login)
 
-An open-source **AI agent skill** that reads the data export Instagram, Threads, TikTok or X gives you and lists who doesn't follow you back, who you don't follow back, your mutuals and your pending follow requests. Compare two exports and it shows **who unfollowed you**. Give your AI assistant the zip you downloaded and ask in plain words: who doesn't follow me back on Instagram? who unfollowed me since last month? make me a list I can work through.
+An open-source **AI agent skill for Claude, ChatGPT and Codex** that reads the data export Instagram, Threads, TikTok or X gives you and lists who doesn't follow you back, who you don't follow back, your mutuals and your pending follow requests. Compare two exports and it shows **who unfollowed you**. Give your AI assistant the zip you downloaded and ask in plain words: who doesn't follow me back on Instagram? who unfollowed me since last month? make me a list I can work through.
 
 "Unfollower" apps ask for your password or log in as you, which breaks Instagram's and TikTok's rules and gets accounts limited, and some of them steal logins. This skill never logs in. It only reads the file the app gave you, with **tested Python scripts** that handle every export layout (Instagram changed its format again in 2026), JSON and HTML exports, renamed fields and deactivated accounts.
 
