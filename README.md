@@ -20,7 +20,7 @@ One export only shows who follows you now. Keep it, download another one later, 
 Yes. That's the point: the lists come from your own data download. Nothing logs in, nothing is uploaded.
 
 ### What's in followers_1.json and following.json?
-They're the lists in Instagram's export (`connections/followers_and_following/`). Big accounts get `followers_2.json` and more. The scripts read them all, plus pending follow requests, recently unfollowed, close friends and the Threads lists, whether the username is stored as `value`, `title` or the 2026 `label_values` layout.
+They're the lists in Instagram's export (`connections/followers_and_following/`). Big accounts get `followers_2.json` and more. The scripts read them all, plus pending follow requests, recently unfollowed and the Threads lists, whether the username is stored as `value`, `title` or the 2026 `label_values` layout.
 
 ### Does it work for TikTok, Threads and X?
 TikTok (`user_data_tiktok.json` or `Follower.txt`/`Following.txt`), Threads (inside the Instagram export) and X (`follower.js`/`following.js`; X only exports account IDs, so rows link to the profile).
@@ -37,14 +37,19 @@ A **not following back checker**, **Instagram unfollowers tracker** and **follow
 ```text
 # Instagram: who doesn't follow you back
 
+| | Accounts |
+|---|---|
 | Followers | 24 |
 | Following | 8 |
 | **Don't follow you back** | **4** |
 | You don't follow back (fans) | 20 |
 | Mutuals | 4 |
 | Your follow requests still pending | 1 |
+| You unfollowed recently | 1 |
 
 ## Don't follow you back (4)
+
+You follow them; they don't follow you.
 
 - [celebrity.example](https://www.instagram.com/celebrity.example), followed 2023-11-17
 - [brand_example](https://www.instagram.com/brand_example), followed 2023-11-18

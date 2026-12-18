@@ -11,7 +11,7 @@ Every big app lets you download your own data, including who follows you and who
 5. **Date range**: **All time**. **Format**: **JSON**. **Start export**.
 6. Instagram emails a link, usually within an hour (big accounts take longer). Download the zip from the email or from the same screen. Links expire after a few days.
 
-Files used (inside `connections/followers_and_following/`): `followers_1.json` (and `followers_2.json`... for big accounts), `following.json`, `pending_follow_requests.json`, `recently_unfollowed_profiles.json`, `close_friends.json`, `restricted_profiles.json`, `blocked_profiles.json`, `removed_suggestions.json`. Threads lists are in `your_instagram_activity/threads/followers.json` and `following.json` when Threads is included.
+Files used (inside `connections/followers_and_following/`): `followers_1.json` (and `followers_2.json`... for big accounts), `following.json`, `pending_follow_requests.json` and `recently_unfollowed_profiles.json`. Threads lists are in `your_instagram_activity/threads/followers.json` and `following.json` when Threads is included.
 
 Instagram has changed the layout more than once (username under `value`, then under `title`, then a `label_values` list with translated labels in 2026). The scripts read all of them and say how many entries had no username.
 

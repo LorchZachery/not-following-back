@@ -10,6 +10,7 @@ An account missing from the new export either unfollowed you, removed you, chang
 or was deactivated or deleted; the export can't tell these apart. Open the link to check.
 """
 import argparse
+import datetime as dt
 import json
 import os
 import sys
@@ -49,9 +50,17 @@ def diff(old, new):
     }
 
 
-def _when(exp):
-    """Best guess at when an export was made: its own date, else the newest follow date in it."""
-    return exp.exported_at or exp.newest_entry
+def _order(o, n):
+    """(swap, note). Swap only on real export dates (HTML page date or zip file times) at least a day apart.
+    The newest follow date is no proof: if your newest follower unfollowed, the newer export looks older."""
+    if o.exported_at and n.exported_at:
+        if o.exported_at - n.exported_at > dt.timedelta(days=1):
+            return True, "The second file was the older export, so the two were swapped."
+        return False, ""
+    if o.newest_entry and n.newest_entry and o.newest_entry > n.newest_entry:
+        return False, ("The first export has a newer follow date than the second. If you passed the newer export "
+                       "first, run it again with the older one first; the results below are reversed otherwise.")
+    return False, ""
 
 
 def build(a):
@@ -61,19 +70,23 @@ def build(a):
         plats = [p for p in plats if p == a.platform]
     if not plats:
         raise ExportError("The two exports have no platform in common (or not the one asked for).")
-    out = []
+    out, skipped = [], []
     for p in plats:
         o, n = old_all[p], new_all[p]
         if not o.get("followers") or not n.get("followers"):
-            raise ExportError(f"{PLATFORM_NAMES[p]}: both exports need a followers list.")
-        if o.exported_at and n.exported_at:
-            o_when, n_when = o.exported_at, n.exported_at
-        else:
-            o_when, n_when = o.newest_entry, n.newest_entry
-        swapped = bool(o_when and n_when and o_when > n_when)
+            if a.platform or len(plats) == 1:
+                raise ExportError(f"{PLATFORM_NAMES[p]}: both exports need a followers list with at least one "
+                                  "account.")
+            skipped.append(f"{PLATFORM_NAMES[p]} left out: one export has no followers on it.")
+            continue
+        swapped, note = _order(o, n)
         if swapped:
             o, n = n, o
+        if note:
+            o.warnings = o.warnings + [note]
         out.append((p, o, n, diff(o, n), swapped))
+    if not out:
+        raise ExportError("No platform has followers in both exports. " + " ".join(skipped))
     if any(s for *_, s in out):
         names = (os.path.basename(a.new), os.path.basename(a.old))
     else:
@@ -83,6 +96,8 @@ def build(a):
         path = a.output
         if os.path.exists(path) and not a.overwrite:
             raise ExportError(f"{path} already exists; pass --overwrite or choose another -o.")
+        if os.path.dirname(path):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
         ext = os.path.splitext(path)[1].lower()
         if ext in (".html", ".htm"):
             tabs = [(f"{p}-{k}", (PLATFORM_NAMES[p] + ": " if len(out) > 1 else "") + SECTIONS[k][0], SECTIONS[k][1], d[k])
@@ -91,17 +106,24 @@ def build(a):
                 f.write(render("Who unfollowed me", f"{names[0]} → {names[1]}", tabs,
                                "cmp-" + "-".join(p for p, *_ in out)))
         elif ext in (".csv", ".xlsx"):
-            headers = ["Platform", "Change", "Username", "Profile link"]
-            rows = [[PLATFORM_NAMES[p], SECTIONS[k][0], x.username, x.href] for p, _, _, d, _ in out for k in SECTIONS
-                    if k != "lost_you_follow" for x in (d[k] or [])]
+            headers = ["Platform", "Change", "Username", "Profile link", "You still follow them"]
+            rows = []
+            for p, _, n, d, _ in out:
+                still = n.get("following") if "following" in n.lists else None
+                for k in SECTIONS:
+                    if k == "lost_you_follow":
+                        continue
+                    for x in d[k] or []:
+                        flag = ("yes" if x.key in still else "no") if (k == "lost" and still is not None) else ""
+                        rows.append([PLATFORM_NAMES[p], SECTIONS[k][0], x.username, x.href, flag])
             if ext == ".csv":
                 write_csv(path, headers, rows)
             else:
-                write_xlsx(path, [("Changes", headers, rows, [12, 30, 26, 44])])
+                write_xlsx(path, [("Changes", headers, rows, [12, 30, 26, 44, 12])])
         else:
             raise ExportError("-o must end in .html, .csv or .xlsx")
         written.append(path)
-    return out, written
+    return out, written, skipped
 
 
 def _count(exp, kind):
@@ -116,8 +138,8 @@ def _warnings(o, n):
     return out
 
 
-def to_markdown(out, written, limit):
-    L = []
+def to_markdown(out, written, limit, skipped=()):
+    L = [s + "\n" for s in skipped]
     for p, o, n, d, swapped in out:
         L += [f"# {PLATFORM_NAMES[p]}: what changed", "",
               "| | Older | Newer |", "|---|---|---|",
@@ -155,12 +177,15 @@ def main(argv=None):
     ap.add_argument("--json", action="store_true", help="print JSON instead of markdown")
     a = ap.parse_args(argv)
     try:
-        out, written = build(a)
+        out, written, skipped = build(a)
+    except OSError as e:
+        print(f"Error: can't write the output ({e.strerror or e}).", file=sys.stderr)
+        return 1
     except ExportError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
     if a.json:
-        print(json.dumps({"files": written, "platforms": [{
+        print(json.dumps({"files": written, "skipped": skipped, "platforms": [{
             "platform": PLATFORM_NAMES[p], "swapped": s,
             "older": {"followers": len(o.get("followers")),
                       "following": len(o.get("following")) if "following" in o.lists else None},
@@ -170,7 +195,7 @@ def main(argv=None):
             **{k: (None if d[k] is None else [x.as_dict() for x in d[k]]) for k in SECTIONS}}
             for p, o, n, d, s in out]}, indent=2, ensure_ascii=False))
     else:
-        print(to_markdown(out, written, a.limit))
+        print(to_markdown(out, written, a.limit, skipped))
     return 0
 
 

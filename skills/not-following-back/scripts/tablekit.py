@@ -137,7 +137,7 @@ def write_xlsx(path, sheets):
     sheets_xml = "".join(f'<sheet name="{_xml(n)}" sheetId="{i}" r:id="rId{i}"/>' for i, (n, _, _) in enumerate(names, 1))
     defined = "".join(
         f'<definedName name="_xlnm._FilterDatabase" localSheetId="{i}" hidden="1">'
-        f"'{_xml(n)}'!$A$1:${_col_letter(c - 1)}${r + 1}</definedName>" for i, (n, c, r) in enumerate(names))
+        f"'{_xml(n.replace(chr(39), chr(39) * 2))}'!$A$1:${_col_letter(c - 1)}${r + 1}</definedName>" for i, (n, c, r) in enumerate(names))
     workbook = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
                 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
