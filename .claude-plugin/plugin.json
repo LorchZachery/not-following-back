@@ -1,0 +1,27 @@
+{
+  "name": "not-following-back",
+  "version": "1.0.0",
+  "description": "See who doesn't follow you back on Instagram, Threads, TikTok and X, and who unfollowed you, from your own data export. No login, no password. Clickable checklist page, CSV and Excel. Tested Python scripts, offline.",
+  "author": {
+    "name": "Lorch Labs LLC",
+    "url": "https://lorchlabs.com"
+  },
+  "homepage": "https://github.com/LorchZachery/not-following-back",
+  "repository": "https://github.com/LorchZachery/not-following-back",
+  "license": "MIT",
+  "keywords": [
+    "instagram not following back",
+    "who doesn't follow me back",
+    "who unfollowed me on instagram",
+    "instagram unfollowers",
+    "instagram unfollowers json",
+    "followers_1.json",
+    "instagram data download followers",
+    "tiktok not following back",
+    "threads followers",
+    "unfollowers checker",
+    "followers and following",
+    "no login unfollow checker",
+    "instagram not following back checker"
+  ]
+}

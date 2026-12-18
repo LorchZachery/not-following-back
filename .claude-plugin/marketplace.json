@@ -1,0 +1,18 @@
+{
+  "name": "not-following-back",
+  "owner": {
+    "name": "Lorch Labs LLC",
+    "url": "https://lorchlabs.com"
+  },
+  "metadata": {
+    "description": "Not following back checker skill: who doesn't follow you back and who unfollowed you on Instagram, Threads, TikTok and X, from your own data export, no login."
+  },
+  "plugins": [
+    {
+      "name": "not-following-back",
+      "source": "./",
+      "version": "1.0.0",
+      "description": "Read your Instagram, Threads, TikTok or X data export and list who doesn't follow you back, fans, mutuals and pending requests; compare two exports to see who unfollowed you. No login or password."
+    }
+  ]
+}
