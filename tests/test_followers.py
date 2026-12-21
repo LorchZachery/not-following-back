@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 
@@ -384,6 +385,72 @@ class TestLostFileNames(unittest.TestCase):
         b = _write(d, "file-def456.json", {"relationships_following": [_ig_entry("a"), _ig_entry("c")]})
         exp = fbkit.load([a, b])["instagram"]
         self.assertEqual([x.username for x in check.analyze(exp)["not-following-back"]], ["c"])
+
+
+class TestFindExport(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d)
+
+    def put(self, src, name, age=0):
+        dst = os.path.join(self.d, name)
+        shutil.copy(fx(src), dst)
+        t = time.time() - age
+        os.utime(dst, (t, t))
+        return dst
+
+    def test_finds_newest_and_platform(self):
+        old = self.put("instagram-old.zip", "instagram-me-2026-11-01-aaa.zip", age=86400 * 30)
+        new = self.put("instagram-new.zip", "instagram-me-2026-12-21-bbb.zip", age=60)
+        self.put("tiktok-txt.zip", "TikTok_Data_1700000000.zip", age=30)
+        with open(os.path.join(self.d, "holiday.zip"), "wb") as f:
+            f.write(b"not a zip")
+        code, out, err = run("find_export.py", self.d, "--newest", "--platform", "instagram")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.strip(), new)
+        code, out, _ = run("find_export.py", self.d, "--json")
+        rows = json.loads(out)["exports"]
+        self.assertEqual([r["platforms"] for r in rows], [["tiktok"], ["instagram"], ["instagram", "threads"]])
+        self.assertIn(old, [r["path"] for r in rows])
+        code, out, _ = run("find_export.py", self.d, "--newest", "--platform", "instagram", "--since-hours", "1")
+        self.assertEqual(out.strip(), new)
+
+    def test_still_downloading_and_empty(self):
+        with open(os.path.join(self.d, "instagram-me-2026-12-21-x.zip.crdownload"), "wb") as f:
+            f.write(b"partial")
+        code, out, err = run("find_export.py", self.d, "--newest")
+        self.assertEqual(code, 1)
+        self.assertIn("still in progress", err)
+        code, out, _ = run("find_export.py", self.d)
+        self.assertIn("still downloading", out)
+
+    def test_ignores_unrelated_zip_and_reports_none(self):
+        z = os.path.join(self.d, "photos.zip")
+        with zipfile.ZipFile(z, "w") as zf:
+            zf.writestr("a.txt", "hi")
+        code, out, err = run("find_export.py", self.d, "--newest")
+        self.assertEqual(code, 1)
+        self.assertIn("No follower export found", err)
+        code, out, _ = run("find_export.py", self.d)
+        self.assertIn("None yet", out)
+
+    def test_loose_list_file_and_bad_folder(self):
+        self.put("not-an-export.json", "notes.json")
+        p = os.path.join(self.d, "followers_1.json")
+        with open(p, "w") as f:
+            f.write("[]")
+        code, out, _ = run("find_export.py", self.d, "--newest")
+        self.assertEqual(out.strip(), p)
+        code, _, err = run("find_export.py", os.path.join(self.d, "nope"))
+        self.assertEqual(code, 1)
+        self.assertIn("Not a folder", err)
+
+    def test_skill_docs_never_ask_for_password(self):
+        skill = os.path.join(os.path.dirname(SCRIPTS), "SKILL.md")
+        txt = open(skill, encoding="utf-8").read()
+        self.assertIn("references/browser-collect.md", txt)
+        self.assertTrue(os.path.exists(os.path.join(os.path.dirname(SCRIPTS), "references", "browser-collect.md")))
+        self.assertNotRegex(txt.lower(), r"(enter|give me|send me|type in) your password")
 
 
 if __name__ == "__main__":

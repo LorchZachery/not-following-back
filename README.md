@@ -22,6 +22,9 @@ Yes. That's the point: the lists come from your own data download. Nothing logs 
 ### What's in followers_1.json and following.json?
 They're the lists in Instagram's export (`connections/followers_and_following/`). Big accounts get `followers_2.json` and more. The scripts read them all, plus pending follow requests, recently unfollowed and the Threads lists, whether the username is stored as `value`, `title` or the 2026 `label_values` layout.
 
+### Can my AI assistant download the Instagram data for me?
+Yes, if it can use a browser you're already signed in to (Claude in Chrome, the Claude desktop app's browser, or another browser agent). Say "get my followers data for me": it opens Instagram's own **Export your information** page, picks only Followers and following, All time, JSON, and starts the export once you say yes. When Instagram says it's ready, it presses Download (you type your password if Instagram asks to confirm it's you), finds the zip with `find_export.py` and runs the check. It never asks for or types your password, never scrolls your followers list and never unfollows anyone. Instagram's terms don't allow automated access even when you're signed in, so it only presses the same export buttons you would, at a normal pace; you can always click them yourself instead. TikTok and X work the same way.
+
 ### Does it work for TikTok, Threads and X?
 TikTok (`user_data_tiktok.json` or `Follower.txt`/`Following.txt`), Threads (inside the Instagram export) and X (`follower.js`/`following.js`; X only exports account IDs, so rows link to the profile).
 
