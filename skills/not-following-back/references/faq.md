@@ -20,3 +20,7 @@ Yes, the export is the same.
 
 **What about X usernames?**
 X's archive only has account IDs for followers and following. Open the link to see who it is.
+
+## Can the agent download my export for me? Why won't it take my password?
+
+If it can use a browser you're already signed in to, yes: it opens the app's own export page, requests Followers and following (JSON, All time) after you say yes, and downloads the zip when it's ready (see `browser-collect.md`). It won't take a username and password. Instagram's terms forbid apps that "request or collect Instagram usernames, passwords", a script logging in from a new place triggers "suspicious login" locks and two-factor prompts, and a password typed into a chat ends up in chat logs. Signing in yourself in your own browser avoids all three. It also won't read your followers list off your profile page: that's scraping, which Instagram limits and can lock accounts for.
