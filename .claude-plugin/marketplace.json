@@ -11,7 +11,7 @@
     {
       "name": "not-following-back",
       "source": "./",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "description": "Read your Instagram, Threads, TikTok or X data export and list who doesn't follow you back, fans, mutuals and pending requests; compare two exports to see who unfollowed you. No login or password."
     }
   ]

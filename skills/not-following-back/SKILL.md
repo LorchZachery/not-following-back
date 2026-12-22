@@ -5,7 +5,7 @@ license: MIT
 compatibility: Python 3.9+ standard library. Works offline; no login, no password, no upload.
 metadata:
   author: Lorch Labs LLC
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # Not Following Back
@@ -29,7 +29,7 @@ Find who doesn't follow you back, and who unfollowed you, from the data export e
 
 ## Running the scripts
 
-Scripts are in `scripts/` next to this file and need only Python 3.9+. Inputs: the export `.zip` as downloaded, the unzipped folder, or the list files themselves (`followers_1.json`, `following.json`, ...). Every script has `--help`, prints a markdown report by default and JSON with `--json`. Exit code 0 is success; 1 is bad input (the message says why); 2 is a mistyped option.
+Scripts are in `scripts/` next to this file and need only Python 3.9+. Inputs: the export `.zip` as downloaded, the unzipped folder, or the list files themselves (`followers_1.json`, `following.json`, ...). Every script has `--help`, prints a markdown report by default and JSON with `--json`. Exit code 0 is success; 1 is bad input (the message says why); 2 is a mistyped option. On Windows, use `py` (or `python`) if `python3` isn't found.
 
 | The user says | Run |
 |---|---|

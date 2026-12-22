@@ -86,6 +86,20 @@ def build(a):
         exports = {a.platform: exports[a.platform]}
     ignore = read_ignore(a.ignore)
     results = []
+    wanted = [o.strip() for o in a.only.split(",") if o.strip()] if a.only else list(LISTS)
+    if {"not-following-back", "fans", "mutuals"} & set(wanted):  # these compare two lists, so both must be there
+        half = {p: [k for k in ("followers", "following") if k not in e.lists] for p, e in exports.items()}
+        half = {p: k for p, k in half.items() if k}
+        if len(half) == len(exports):
+            plat, kinds = next(iter(half.items()))
+            raise ExportError(f"No {' or '.join(kinds)} list in this {PLATFORM_NAMES[plat]} export, so who follows back "
+                              "can't be worked out. Download the export again with 'Followers and following' "
+                              "selected and the date range set to All time. (Lists that don't need it: "
+                              "--only pending,unfollowed.)")
+        for p, kinds in half.items():
+            del exports[p]
+            for e in exports.values():
+                e.warnings.append(f"{PLATFORM_NAMES[p]} was left out: its export has no {' or '.join(kinds)} list.")
     for plat, exp in exports.items():
         res = analyze(exp, ignore, a.sort)
         results.append((plat, exp, res))
@@ -212,4 +226,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    for _s in (sys.stdout, sys.stderr):  # Windows pipes default to cp1252, which can't print emoji
+        if hasattr(_s, "reconfigure"):
+            _s.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main())
