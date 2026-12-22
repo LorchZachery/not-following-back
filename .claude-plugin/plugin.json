@@ -1,6 +1,6 @@
 {
   "name": "not-following-back",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "See who doesn't follow you back on Instagram, Threads, TikTok and X, and who unfollowed you, from your own data export. No login, no password. Clickable checklist page, CSV and Excel. Tested Python scripts, offline.",
   "author": {
     "name": "Lorch Labs LLC",
